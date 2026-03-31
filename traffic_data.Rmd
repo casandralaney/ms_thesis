@@ -1,0 +1,139 @@
+---
+title: "traffic_data"
+author: "Casandra Laney"
+date: "2026-02-19"
+output: html_document
+---
+
+load packages
+```{r}
+library(tidyverse)
+library(sf)
+library(tidygeocoder)
+```
+
+site map
+```{r}
+library(ggmap)
+library(ggplot2)
+library(ggspatial)
+
+key = "a3eb9855-c77f-4680-9699-5f5304943a69"
+register_stadiamaps(key, write = FALSE)
+
+# bounding box for map extent
+bbox <- c(left = -73.94, bottom = 40.79, right = -73.90, top = 40.83)
+
+# download basemap
+map <- get_stadiamap(
+  bbox = bbox,
+  zoom = 13,
+  maptype = "alidade_smooth"
+)
+
+# site coordinates
+site <- data.frame(
+  lon = -73.9205,
+  lat = 40.8085
+)
+
+ggmap(map) +
+  annotate("rect",
+           xmin = bbox["left"],
+           xmax = bbox["right"],
+           ymin = bbox["bottom"],
+           ymax = bbox["top"],
+           fill = NA,
+           color = "black",
+           linewidth = 1) +
+  annotation_north_arrow(
+    location = "tl",
+    which_north = "true",
+    style = north_arrow_fancy_orienteering
+  ) +
+  labs(
+    x = "Longitude (°)",
+    y = "Latitude (°)"
+  )
+
+```
+
+
+hourly for 2017-2019
+```{r}
+#scatterplot
+nyc_hourly |>
+  filter(year(date) >= 2017 & year(date) <= 2019) |>
+  ggplot(aes(x = date, y = traffic, fill = segment_id)) +
+  geom_point()
+
+#boxplots
+nyc_hourly |>
+  filter(year(date) >= 2017 & year(date) <= 2019) |>
+  mutate(year = factor(year(date))) |>
+  ggplot(aes(x = year, y = traffic, fill = hour)) +
+  geom_boxplot()
+```
+
+make three hour blocks
+```{r}
+nyc_3hour =
+  nyc_hourly |>
+  filter(year(date) >= 2017 & year(date) <= 2019) |>
+  mutate(
+    hour_3 = case_when(
+      hour == "x12_00_1_00_am" ~ "12a_3a",
+      hour == "x1_00_2_00am"  ~ "12a_3a",
+      hour == "x2_00_3_00am"  ~ "12a_3a",
+      hour == "x3_00_4_00am"  ~ "3a_6a",
+      hour == "x4_00_5_00am"  ~ "3a_6a",
+      hour == "x5_00_6_00am"  ~ "3a_6a",
+      hour == "x6_00_7_00am"  ~ "6a_9a",
+      hour == "x7_00_8_00am"  ~ "6a_9a",
+      hour == "x8_00_9_00am"  ~ "6a_9a",
+      hour == "x9_00_10_00am" ~ "9a_12p",
+      hour == "x10_00_11_00am"~ "9a_12p",
+      hour == "x11_00_12_00pm"~ "9a_12p",
+      hour == "x12_00_1_00pm" ~ "12p_3p",
+      hour == "x1_00_2_00pm"  ~ "12p_3p",
+      hour == "x2_00_3_00pm"  ~ "12p_3p",
+      hour == "x3_00_4_00pm"  ~ "3p_6p",
+      hour == "x4_00_5_00pm"  ~ "3p_6p",
+      hour == "x5_00_6_00pm"  ~ "3p_6p",
+      hour == "x6_00_7_00pm"  ~ "6p_9p",
+      hour == "x7_00_8_00pm"  ~ "6p_9p",
+      hour == "x8_00_9_00pm"  ~ "6p_9p",
+      hour == "x9_00_10_00pm" ~ "9p_12a",
+      hour == "x10_00_11_00pm"~ "9p_12a",
+      hour == "x11_00_12_00am"~ "9p_12a"
+    )
+  )
+
+```
+
+
+time box plots
+```{r}
+#traffic by 3 hour blocks from 2017 - 2019
+nyc_3hour |>
+  ggplot(aes(x = hour_3, y = traffic)) +
+  geom_boxplot() +
+  #facet_wrap(~ roadway_name) +
+  labs(x = "3-Hour Block", y = "Traffic")
+
+#traffic by 3 hour blocks by year
+nyc_3hour |>
+  ggplot(aes(x = hour_3, y = traffic)) +
+  geom_boxplot() +
+  facet_grid(year(date)~.) +
+  labs(x = "3-Hour Block", y = "Traffic")
+
+#traffic by 3 hour blocks by year side by side
+nyc_3hour |>
+  mutate(year = factor(year(date))) |>
+  ggplot(aes(x = hour_3, y = traffic, fill = year)) +
+  geom_boxplot(position = "dodge") +
+  labs(x = "3-Hour Block", y = "Traffic", fill = "Year") +
+  theme(axis.text.x = element_text(angle = 45, hjust = 1))
+```
+

@@ -1,0 +1,213 @@
+---
+title: "google_data"
+author: "Casandra Laney"
+date: "2026-03-02"
+output: html_document
+---
+
+```{r setup}
+library(readr)
+library(dplyr)
+library(ggplot2)
+library(png)
+library(grid)
+```
+
+
+```{r}
+# =====================================
+# PLOT NODES AND BRANCHES ONTO IMAGE
+# =====================================
+
+# 1. Load image
+img <- readPNG("Manhattan_40.80440_-73.91414_03_07_24__07_00-full.png")
+img_height <- dim(img)[1]
+img_width  <- dim(img)[2]
+
+# 2. Load nodes (pixel coordinates)
+nodes <- read.table("NODE_LIST.txt", header = FALSE)
+colnames(nodes) <- c("ID", "X", "Y")
+nodes$ID <- as.numeric(nodes$ID)
+
+# Flip Y axis so top-left = (0,0)
+nodes$Y <- img_height - nodes$Y
+
+# shift nodes to match map
+dx <- 275 # move right 10 pixels
+dy <- -400  # move down 5 pixels
+nodes <- nodes %>% mutate(X = X + dx, Y = Y + dy)
+
+# 3. Load branches
+branches <- read.csv("BRANCH_LIST.txt", header = FALSE, stringsAsFactors = FALSE)
+colnames(branches) <- c("N1", "N2", "X1", "Y1", "DateTime2", "X2", "Y2")
+branches$N1 <- as.numeric(branches$N1)
+branches$N2 <- as.numeric(branches$N2)
+
+# 4. Handle missing dates
+branches$DateTime2[branches$DateTime2 == ""] <- "01/01/00 00:00"
+branches$DateTime2 <- as.POSIXct(branches$DateTime2, format = "%m/%d/%y %H:%M")
+
+# 5. Join nodes to branches
+branches_plot <- branches %>%
+  left_join(nodes, by = c("N1" = "ID")) %>%
+  rename(X1n = X, Y1n = Y) %>%
+  left_join(nodes, by = c("N2" = "ID")) %>%
+  rename(X2n = X, Y2n = Y)
+
+# 6. Quick sanity check: any NAs?
+sum(is.na(branches_plot$X1n))  # should be 0
+sum(is.na(branches_plot$X2n))  # should be 0
+
+# 7. Plot
+ggplot() +
+  annotation_raster(img, xmin=0, xmax=img_width, ymin=0, ymax=img_height) +
+  geom_segment(data=branches_plot, aes(x=X1n, y=Y1n, xend=X2n, yend=Y2n), color="black") +
+  geom_point(data=nodes, aes(x=X, y=Y), color="red") +
+  geom_text(data=nodes, aes(x=X + 2, y=Y, label=ID), color="red", size=3) +
+  coord_fixed() +
+  theme_void() +
+  scale_x_continuous(limits = c(0, img_width)) +
+  scale_y_continuous(limits = c(0, img_height))
+```
+
+
+```{r}
+# =====================================
+# BUILD CCC MATRIX FROM IMAGE
+# =====================================
+
+# 1. Convert image to pixel list
+pixels <- matrix(0, nrow = img_height * img_width, ncol = 3)
+pixels[,1] <- as.vector(img[,,1])
+pixels[,2] <- as.vector(img[,,2])
+pixels[,3] <- as.vector(img[,,3])
+
+# 2. Quantize to indexed image using k-means
+set.seed(1)
+k <- 128
+km <- kmeans(pixels, centers = k, iter.max = 20)
+
+# 3. Indexed image: each pixel gets an index 1:k
+img_index <- matrix(km$cluster, nrow = img_height, ncol = img_width)
+
+# 4. Color palette from k-means
+color_map <- km$centers  # RGB centers for each cluster
+
+# 5. Function to classify cluster to CCC category (1-5 traffic legend)
+classify_color <- function(rgb) {
+  r <- rgb[1]
+  g <- rgb[2]
+  b <- rgb[3]
+  
+  if (r > 0.6 & g < 0.3 & b < 0.3) {
+    return(1)  # Dark Red / Heavy
+  } else if (r > 0.5 & g < 0.5 & b < 0.5) {
+    return(2)  # Red / Moderate-Heavy
+  } else if (r > 0.7 & g > 0.3 & g < 0.7 & b < 0.5) {
+    return(3)  # Orange / Moderate
+  } else if (g > 0.5 & r < 0.5 & b < 0.5) {
+    return(4)  # Green / Free-Flow
+  } else {
+    return(5)  # Gray / Insufficient Data
+  }
+}
+
+# 6. Map cluster index -> CCC class
+index_to_class <- sapply(1:k, function(i) classify_color(color_map[i, ]))
+
+# 7. Build CCC matrix
+CCC <- matrix(5, nrow = img_height, ncol = img_width)  # default = Gray
+for (i in 1:k) {
+  CCC[img_index == i] <- index_to_class[i]
+}
+
+# 8. Optional: check CCC distribution
+table(CCC)
+```
+
+```{r}
+# =====================================
+# COMPUTE CCC VALUE FOR EACH BRANCH
+# =====================================
+branches <- read.csv("BRANCH_LIST.txt", header = FALSE, stringsAsFactors = FALSE)
+
+colnames(branches) <- c("N1", "N2", "X1", "Y1", "DateTime2", "X2", "Y2")
+
+# FORCE numeric conversion
+branches$X1 <- as.numeric(branches$X1)
+branches$Y1 <- as.numeric(branches$Y1)
+branches$X2 <- as.numeric(branches$X2)
+branches$Y2 <- as.numeric(branches$Y2)
+
+get_branch_ccc <- function(branches, CCC) {
+  
+  results <- rep(5, nrow(branches))  # default = Gray
+  
+  for (i in 1:nrow(branches)) {
+    
+    X1 <- branches$X1[i]
+    Y1 <- branches$Y1[i]
+    X2 <- branches$X2[i]
+    Y2 <- branches$Y2[i]
+    
+    # handle missing coordinates
+    if (any(is.na(c(X1,Y1,X2,Y2)))) {
+      results[i] <- 5
+      next
+    }
+    
+    dX <- X2 - X1
+    dY <- Y2 - Y1
+    
+    if (abs(dX) > abs(dY)) {
+      X_seq <- seq(round(min(X1,X2)), round(max(X1,X2)))
+      Y_seq <- round(Y1 + dY/dX * (X_seq - X1))
+    } else {
+      Y_seq <- seq(round(min(Y1,Y2)), round(max(Y1,Y2)))
+      X_seq <- round(X1 + dX/dY * (Y_seq - Y1))
+    }
+    
+    valid <- X_seq >= 1 & X_seq <= nrow(CCC) &
+             Y_seq >= 1 & Y_seq <= ncol(CCC)
+    
+    if (!any(valid)) {
+      results[i] <- 5
+      next
+    }
+    
+    vals <- CCC[cbind(X_seq[valid], Y_seq[valid])]
+    
+    # remove gray if possible
+    colored <- vals[vals != 5]
+    
+    if (length(colored) > 0) {
+      results[i] <- as.numeric(names(sort(table(colored), decreasing = TRUE))[1])
+    } else {
+      results[i] <- 5
+    }
+  }
+  
+  return(results)
+}
+
+branch_ccc <- get_branch_ccc(branches, CCC)
+
+# attach to your data frame
+branches$CCC <- branch_ccc
+
+# check distribution
+table(branches$CCC)
+
+# store in csv
+write.csv(
+  branches[, c("N1","N2","X1","Y1","X2","Y2","CCC")],
+  "branches_ccc.csv",
+  row.names = FALSE
+)
+
+ccc = read.csv("branches_ccc.csv")
+```
+
+
+use lubridate to extract and convert time edt5est
+each row is a time

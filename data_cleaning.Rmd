@@ -1,0 +1,150 @@
+---
+title: "data_cleaning"
+author: "Casandra Laney"
+date: "2026-02-16"
+output: html_document
+---
+
+```{r}
+library(tidyverse)
+
+knitr::opts_chunk$set(
+  fig.width = 6,
+  fig.asp = .6,
+  out.width = "90%"
+)
+
+theme_set(theme_minimal() + theme(legend.position = "bottom"))
+
+options(
+  ggplot2.continuous.colour = "viridis",
+  ggplot2.continuous.fill = "viridis"
+)
+
+scale_colour_discrete = scale_colour_viridis_d
+scale_fill_discrete = scale_fill_viridis_d
+```
+
+## Research Question and Hypothesis
+
+The objective of this study is to examine the influence of traffic congestion on the spatial distribution of air pollution across New York City. This study aims to quantify the contribution of traffic congestion to localized pollutant concentrations and to identify spatial patterns of air pollution in areas with varying traffic intensity. I hypothesize that areas with higher traffic congestion will exhibit higher levels of air pollution compared to areas with lower traffic congestion due to the increased contribution of traffic-related air pollutants in New York City.
+
+## Import data
+
+import
+```{r}
+CO_2017 <- read_csv("data/CO_2017.csv")
+CO_2018 <- read_csv("data/CO_2018.csv")
+CO_2019 <- read_csv("data/CO_2019.csv")
+
+PM25_2017 <- read_csv("data/PM25_2017.csv")
+PM25_2018 <- read_csv("data/PM25_2018.csv")
+PM25_2019 <- read_csv("data/PM25_2019.csv")
+
+PM10_2017 <- read_csv("data/PM10_2017.csv")
+PM10_2018 <- read_csv("data/PM10_2018.csv")
+PM10_2019 <- read_csv("data/PM10_2019.csv")
+
+no2_2017 <- read_csv("data/no2_2017.csv")
+no2_2018 <- read_csv("data/no2_2018.csv")
+no2_2019 <- read_csv("data/no2_2019.csv")
+
+ozone_2017 <- read_csv("data/ozone_2017.csv")
+ozone_2018 <- read_csv("data/ozone_2018.csv")
+ozone_2019 <- read_csv("data/ozone_2019.csv")
+
+so_2017 <- read_csv("data/so_2017.csv")
+so_2018 <- read_csv("data/so_2018.csv")
+so_2019 <- read_csv("data/so_2019.csv")
+```
+
+merge and join
+```{r}
+co_df = 
+  bind_rows(
+  CO_2017 %>% mutate(year = 2017),
+  CO_2018 %>% mutate(year = 2018),
+  CO_2019 %>% mutate(year = 2019)
+) |>
+  drop_na() |>
+  janitor::clean_names() |>
+  mutate(date = as.Date(date, format = "%m/%d/%Y"))
+
+pm25_df =
+  bind_rows(
+  PM25_2017 %>% mutate(year = 2017),
+  PM25_2018 %>% mutate(year = 2018),
+  PM25_2019 %>% mutate(year = 2019)
+) |>
+  drop_na() |>
+  janitor::clean_names() |>
+  mutate(date = as.Date(date, format = "%m/%d/%Y"))
+  
+pm10_df =
+  bind_rows(
+  PM10_2017 %>% mutate(year = 2017),
+  PM10_2018 %>% mutate(year = 2018),
+  PM10_2019 %>% mutate(year = 2019)
+) |>
+  drop_na() |>
+  janitor::clean_names() |>
+  mutate(date = as.Date(date, format = "%m/%d/%Y"))
+
+no2_df =
+  bind_rows(
+  no2_2017 %>% mutate(year = 2017),
+  no2_2018 %>% mutate(year = 2018),
+  no2_2019 %>% mutate(year = 2019)
+) |>
+  drop_na() |>
+  janitor::clean_names() |>
+  mutate(date = as.Date(date, format = "%m/%d/%Y"))
+
+ozone_df =
+  bind_rows(
+  ozone_2017 %>% mutate(year = 2017),
+  ozone_2018 %>% mutate(year = 2018),
+  ozone_2019 %>% mutate(year = 2019)
+) |>
+  drop_na() |>
+  janitor::clean_names() |>
+  mutate(date = as.Date(date, format = "%m/%d/%Y"))
+
+so_df =
+  bind_rows(
+  so_2017 %>% mutate(year = 2017),
+  so_2018 %>% mutate(year = 2018),
+  so_2019 %>% mutate(year = 2019)
+) |>
+  drop_na() |>
+  janitor::clean_names() |>
+  mutate(date = as.Date(date, format = "%m/%d/%Y"))
+```
+
+time series
+```{r}
+co_df |>
+  ggplot(aes(x = date, 
+             y = daily_max_8_hour_co_concentration,
+             color = county)) +
+  geom_point(alpha = 0.3) +
+  scale_x_date(
+    date_breaks = "3 months",
+    date_labels = "%b %Y"
+  ) +
+  theme(axis.text.x = element_text(angle = 45, hjust = 1))
+
+pm25_df |>
+  ggplot(aes(x = date, 
+             y = daily_mean_pm2_5_concentration,
+             color = county)) +
+  geom_point(alpha = 0.3) +
+  scale_x_date(
+    date_breaks = "3 months",
+    date_labels = "%b %Y"
+  ) +
+  theme(axis.text.x = element_text(angle = 45, hjust = 1))
+
+
+```
+
